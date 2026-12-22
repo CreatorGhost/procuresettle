@@ -1178,6 +1178,43 @@ fn buyer_cannot_be_its_own_supplier() {
 }
 
 #[test]
+fn create_po_with_buyer_as_supplier_returns_invalid_parties_without_state() {
+    let f = fixture();
+    let po_id = 56u64;
+    let lines = valid_lines(&f.env);
+    let result = f
+        .client()
+        .mock_all_auths()
+        .try_create_po(&po_id, &f.buyer, &f.buyer, &f.token, &lines);
+    assert_eq!(
+        result,
+        Err(Ok(PoError::InvalidParties)),
+        "buyer == supplier must return PoError::InvalidParties"
+    );
+    assert!(
+        f.env
+            .events()
+            .all()
+            .filter_by_contract(&f.contract)
+            .events()
+            .is_empty(),
+        "rejected create_po must not emit po_created"
+    );
+    assert_eq!(
+        f.client().try_get_po(&po_id),
+        Err(Ok(PoError::NotFound)),
+        "rejected create_po must not persist a PO header"
+    );
+    for line in lines.iter() {
+        assert_eq!(
+            f.client().try_get_line(&po_id, &line.line_id),
+            Err(Ok(PoError::NotFound)),
+            "rejected create_po must not persist line entries"
+        );
+    }
+}
+
+#[test]
 fn zero_po_and_line_ids_are_rejected() {
     let f = fixture();
     let lines = soroban_sdk::vec![
